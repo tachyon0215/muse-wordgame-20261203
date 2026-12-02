@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Letter Reactor — a word game</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #10131f; color: #f2f0e6;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #app { max-width: 880px; margin: 0 auto; padding: 22px 20px 30px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: .5px; }
+  h1 .core { color: #ffb340; }
+  .tagline { margin: 4px 0 14px; color: #b9bdd1; font-size: 16px; }
+  .panel { background: #1a1f33; border: 2px solid #2e3654; border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+  .panel h2 { margin: 0 0 8px; font-size: 18px; color: #ffd97a; }
+  .panel p, .panel li { font-size: 15.5px; line-height: 1.45; color: #e6e4da; }
+  .panel ul { margin: 6px 0 0 18px; padding: 0; }
+  .hud { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stat { background: #1a1f33; border: 2px solid #2e3654; border-radius: 10px; padding: 8px 14px; font-size: 17px; }
+  .stat b { color: #ffd97a; font-size: 20px; }
+  #timerWrap { height: 18px; background: #262c47; border-radius: 9px; overflow: hidden; margin-bottom: 12px; border: 1px solid #39406b; }
+  #timerBar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff7847, #ffb340); }
+  #currentWord { font-size: 52px; font-weight: 800; letter-spacing: 3px; text-align: center; margin: 6px 0 2px; }
+  #currentWord .last { color: #ffb340; text-decoration: underline; text-underline-offset: 6px; }
+  #needLine { text-align: center; font-size: 19px; color: #b9bdd1; margin-bottom: 12px; }
+  #needLine b { color: #7ee2a8; font-size: 24px; }
+  #playRow { display: flex; gap: 10px; justify-content: center; margin-bottom: 10px; }
+  #wordInput { font-size: 24px; padding: 10px 14px; border-radius: 10px; border: 2px solid #39406b;
+    background: #0c0f1a; color: #fff; width: 340px; text-transform: uppercase; letter-spacing: 2px; }
+  button { font-size: 19px; font-weight: 700; padding: 10px 22px; border-radius: 10px; border: 0;
+    background: #ffb340; color: #231600; cursor: pointer; }
+  button:hover { background: #ffc266; }
+  #feedback { min-height: 30px; text-align: center; font-size: 19px; font-weight: 600; }
+  #feedback.good { color: #7ee2a8; } #feedback.bad { color: #ff8a7a; } #feedback.echo { color: #ffd97a; }
+  .chain { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .tile { background: #232a49; border: 2px solid #39406b; border-radius: 9px; padding: 7px 12px;
+    font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+  .tile .link { color: #ffb340; }
+  .tile.echoTile { border-color: #ffd97a; background: #3a2f16; }
+  .tile small { display: block; color: #9fd8b4; font-size: 12.5px; font-weight: 600; }
+  #endPanelBox .big { font-size: 30px; font-weight: 800; margin: 6px 0; text-align: center; }
+  .screen { display: none; } .screen.on { display: block; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>LAST LETTER <span class="core">REACTOR</span></h1>
+  <p class="tagline">The word-chain game with a meltdown: every word must start with the last letter of the word before it — and the Reactor gets faster with every word you play.</p>
+
+  <section id="screenStart" class="screen on">
+    <div class="panel">
+      <h2>HOW TO PLAY</h2>
+      <ul>
+        <li><b>Chain:</b> type a word that starts with the <b>last letter</b> of the word on screen. PLANET ends in T, so play a T word: TIGER, then an R word: RIVER, and keep going.</li>
+        <li><b>Meltdown:</b> each word you play shrinks your time for the next one — 12 seconds at first, faster and faster down to 4. Run out of time and the Reactor shuts down.</li>
+        <li><b>ECHO bonus:</b> a word that starts AND ends with the same letter (TENT, LEVEL, RIVER) scores <b>double</b> and buys back +2 seconds.</li>
+        <li><b>Scoring:</b> letter values (rare letters pay more) plus a length bonus. Every 4 words in a row raises your combo multiplier. A refused word breaks the combo — and the game always tells you exactly why it refused it.</li>
+        <li><b>Controls:</b> type with the keyboard, press <b>Enter</b> or click PLAY WORD. The mouse works too. No word may repeat.</li>
+      </ul>
+    </div>
+    <div style="text-align:center"><button id="startBtn">START THE REACTOR</button></div>
+  </section>
+
+  <section id="screenPlay" class="screen">
+    <div class="hud">
+      <div class="stat">SCORE <b id="score">0</b></div>
+      <div class="stat">CHAIN <b id="chainLen">1</b> words</div>
+      <div class="stat">COMBO <b id="combo">x1</b></div>
+      <div class="stat">TIME PER WORD <b id="perWord">12.0s</b></div>
+    </div>
+    <div id="timerWrap"><div id="timerBar"></div></div>
+    <div id="currentWord"></div>
+    <div id="needLine"></div>
+    <div id="playRow">
+      <input id="wordInput" autocomplete="off" spellcheck="false" placeholder="TYPE YOUR WORD" aria-label="Type a word starting with the required letter">
+      <button id="playBtn">PLAY WORD</button>
+    </div>
+    <div id="feedback" role="status"></div>
+    <div class="panel"><h2>YOUR CHAIN</h2><div id="chain" class="chain"></div></div>
+  </section>
+
+  <section id="screenEnd" class="screen">
+    <div class="panel" id="endPanelBox">
+      <h2>REACTOR SHUTDOWN — TIME UP!</h2>
+      <p class="big" id="endScore"></p>
+      <p id="endDetail" style="text-align:center"></p>
+      <p style="text-align:center">Your full chain is below — every link starts with the last letter of the word before it. Press R or click to run it again with a new starter word.</p>
+      <div style="text-align:center"><button id="againBtn">PLAY AGAIN (R)</button></div>
+    </div>
+    <div class="panel"><h2>YOUR FINAL CHAIN</h2><div id="chainEnd" class="chain"></div></div>
+  </section>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
